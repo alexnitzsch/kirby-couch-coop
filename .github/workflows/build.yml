@@ -1,4 +1,4 @@
-name: Build Web Core (EmulatorJS)
+name: Build & Deploy Kirby Web Co-op
 
 on:
   push:
@@ -7,10 +7,15 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 jobs:
-  build-web:
+  build-and-deploy:
     runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout kirby-couch-coop
         uses: actions/checkout@v4
@@ -31,25 +36,70 @@ jobs:
             -DCMAKE_C_FLAGS="-D_GNU_SOURCE -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=implicit-int"
           cmake --build build-web --target mgba_libretro --parallel 4
 
-      - name: Clone EmulatorJS RetroArch & Link Core
+      - name: Link with EmulatorJS RetroArch
         run: |
-          git clone --depth 1 --branch next https://github.com/EmulatorJS/RetroArch.git retroarch-web
-          mkdir -p retroarch-web/emulatorjs
+          git clone --depth 1 --branch next https://github.com retroarch-web
           CORE_FILE=$(find build-web -name "*kirby_coop*" | head -n 1)
-          echo "Found core file: $CORE_FILE"
-          cp "$CORE_FILE" retroarch-web/emulatorjs/kirby_coop_libretro_emscripten.bc
-          cd retroarch-web/emulatorjs
-          chmod +x build-emulatorjs.sh
-          emmake ./build-emulatorjs.sh
+          cp "$CORE_FILE" retroarch-web/libretro_emscripten.a
+          cd retroarch-web
+          emmake make -f Makefile.emscripten LIBRETRO=kirby_coop -j4
 
-      - name: Package Web Core
+      - name: Build Website & Package Core
         run: |
-          mkdir -p dist
-          find retroarch-web -name "*kirby_coop*" -exec cp {} dist/ \;
-          ls -la dist/
+          mkdir -p site/cores
+          cp retroarch-web/kirby_coop_libretro.js site/cores/
+          cp retroarch-web/kirby_coop_libretro.wasm site/cores/
+          cd site/cores && 7z a kirby_coop-wasm.data kirby_coop_libretro.js kirby_coop_libretro.wasm && cd ../..
 
-      - name: Upload Web Core Artifact
-        uses: actions/upload-artifact@v4
+          cat << 'EOF' > site/index.html
+          <!DOCTYPE html>
+          <html lang="zh-Hant">
+          <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+            <title>星之卡比 雙人網頁版 (Kirby Web Co-op)</title>
+            <style>
+              body, html { margin: 0; padding: 0; width: 100%; height: 100%; background: #111; color: #fff; font-family: sans-serif; overflow: hidden; }
+              #upload-box { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; padding: 20px; }
+              input[type="file"] { margin-top: 20px; padding: 12px; background: #ff69b4; color: white; border-radius: 8px; font-size: 16px; }
+              #game { width: 100vw; height: 100vh; display: none; }
+            </style>
+          </head>
+          <body>
+            <div id="upload-box">
+              <h2>🌟 星之卡比 鏡之大迷宮 (雙人頁遊版)</h2>
+              <p>請選擇美版遊戲 ROM 檔案 (.gba)<br><small>Android 與 iPhone 皆可使用，載入後點下方 Netplay 即可雙人連線</small></p>
+              <input type="file" id="rom-input" accept=".gba,.zip">
+            </div>
+            <div id="game"></div>
+            <script>
+              document.getElementById('rom-input').addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                document.getElementById('upload-box').style.display = 'none';
+                document.getElementById('game').style.display = 'block';
+                window.EJS_player = '#game';
+                window.EJS_core = 'kirby_coop';
+                window.EJS_gameUrl = URL.createObjectURL(file);
+                window.EJS_pathtodata = 'https://emulatorjs.org';
+                window.EJS_paths = {
+                  'kirby_coop-wasm.data': './cores/kirby_coop-wasm.data'
+                };
+                window.EJS_startOnLoaded = true;
+                const script = document.createElement('script');
+                script.src = 'https://emulatorjs.org';
+                document.body.appendChild(script);
+              });
+            </script>
+          </body>
+          </html>
+          EOF
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
         with:
-          name: kirby-coop-web-core
-          path: dist/*
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
