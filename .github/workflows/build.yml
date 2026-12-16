@@ -10,42 +10,55 @@ permissions:
   contents: read
 
 jobs:
-  windows:
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure
-        run: cmake -S . -B build-windows -G "Visual Studio 17 2022" -A x64
-      - name: Build
-        run: cmake --build build-windows --config Release --target mgba_libretro --parallel 4
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-x64
-          path: |
-            build-windows/mgba/Release/kirby_coop_libretro.dll
-            kirby_coop_libretro.info
+  name: Build Web Core (EmulatorJS)
 
-  android:
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-web:
     runs-on: ubuntu-24.04
-    strategy:
-      matrix:
-        abi: [arm64-v8a, armeabi-v7a]
     steps:
-      - uses: actions/checkout@v4
-      - name: Install the tested Android NDK
-        run: "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'ndk;23.1.7779620'"
-      - name: Configure
-        run: >-
-          cmake -S . -B build-android -G Ninja
-          -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/23.1.7779620/build/cmake/android.toolchain.cmake"
-          -DANDROID_ABI=${{ matrix.abi }}
-          -DANDROID_PLATFORM=android-21
-          -DCMAKE_BUILD_TYPE=Release
-      - name: Build
-        run: cmake --build build-android --target mgba_libretro --parallel 4
-      - uses: actions/upload-artifact@v4
+      - name: Checkout kirby-couch-coop
+        uses: actions/checkout@v4
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v14
         with:
-          name: android-${{ matrix.abi }}
+          version: 3.1.50
+
+      - name: Patch CMakeLists for Static Web Library
+        run: |
+          sed -i 's/add_subdirectory(mgba)/set(BUILD_STATIC ON CACHE BOOL "" FORCE)\nadd_subdirectory(mgba)/g' CMakeLists.txt
+
+      - name: Build kirby_coop static library
+        run: |
+          emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-web --target mgba_libretro --parallel 4
+
+      - name: Clone EmulatorJS RetroArch & Link Core
+        run: |
+          git clone --depth 1 https://github.com retroarch-web
+          cp build-web/mgba/libkirby_coop_libretro.a retroarch-web/libretro_emscripten.a
+          cd retroarch-web
+          emmake make -f Makefile.emscripten LIBRETRO=kirby_coop -j4 all
+
+      - name: Package Web Core
+        run: |
+          mkdir -p dist
+          cp retroarch-web/kirby_coop_libretro.js dist/
+          cp retroarch-web/kirby_coop_libretro.wasm dist/
+          7z a kirby_coop-wasm.data dist/*
+
+      - name: Upload Web Core Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kirby-coop-web-core
           path: |
-            build-android/mgba/kirby_coop_libretro.so
-            kirby_coop_libretro.info
+            kirby_coop-wasm.data
+            dist/*
