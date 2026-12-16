@@ -33,22 +33,20 @@ jobs:
 
       - name: Clone EmulatorJS RetroArch & Link Core
         run: |
-          git clone --depth 1 https://github.com retroarch-web
-          cp build-web/mgba/libkirby_coop_libretro.a retroarch-web/libretro_emscripten.a
-          cd retroarch-web
-          emmake make -f Makefile.emscripten LIBRETRO=kirby_coop -j4 all
+          git clone --depth 1 --branch next https://github.com/EmulatorJS/RetroArch.git retroarch-web
+          mkdir -p retroarch-web/emulatorjs
+          cp build-web/mgba/libkirby_coop_libretro.a retroarch-web/emulatorjs/kirby_coop_libretro_emscripten.bc
+          cd retroarch-web/emulatorjs
+          chmod +x build-emulatorjs.sh
+          emmake ./build-emulatorjs.sh
 
       - name: Package Web Core
         run: |
           mkdir -p dist
-          cp retroarch-web/kirby_coop_libretro.js dist/
-          cp retroarch-web/kirby_coop_libretro.wasm dist/
-          7z a kirby_coop-wasm.data dist/*
+          cp -r retroarch-web/EmulatorJS/data/cores/* dist/ || cp retroarch-web/emulatorjs/* dist/
 
       - name: Upload Web Core Artifact
         uses: actions/upload-artifact@v4
         with:
           name: kirby-coop-web-core
-          path: |
-            kirby_coop-wasm.data
-            dist/*
+          path: dist/*
