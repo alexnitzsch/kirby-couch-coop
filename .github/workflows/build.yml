@@ -26,7 +26,9 @@ jobs:
 
       - name: Build kirby_coop static library
         run: |
-          emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+          emcmake cmake -S . -B build-web \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS="-D_GNU_SOURCE -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=implicit-int"
           cmake --build build-web --target mgba_libretro --parallel 4
 
       - name: Clone EmulatorJS RetroArch & Link Core
