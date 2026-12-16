@@ -1,16 +1,4 @@
-name: Build cores
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  name: Build Web Core (EmulatorJS)
+name: Build Web Core (EmulatorJS)
 
 on:
   push:
