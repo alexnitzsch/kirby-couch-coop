@@ -35,7 +35,9 @@ jobs:
         run: |
           git clone --depth 1 --branch next https://github.com/EmulatorJS/RetroArch.git retroarch-web
           mkdir -p retroarch-web/emulatorjs
-          cp build-web/mgba/libkirby_coop_libretro.a retroarch-web/emulatorjs/kirby_coop_libretro_emscripten.bc
+          CORE_FILE=$(find build-web -name "*kirby_coop*" | head -n 1)
+          echo "Found core file: $CORE_FILE"
+          cp "$CORE_FILE" retroarch-web/emulatorjs/kirby_coop_libretro_emscripten.bc
           cd retroarch-web/emulatorjs
           chmod +x build-emulatorjs.sh
           emmake ./build-emulatorjs.sh
@@ -43,7 +45,8 @@ jobs:
       - name: Package Web Core
         run: |
           mkdir -p dist
-          cp -r retroarch-web/EmulatorJS/data/cores/* dist/ || cp retroarch-web/emulatorjs/* dist/
+          find retroarch-web -name "*kirby_coop*" -exec cp {} dist/ \;
+          ls -la dist/
 
       - name: Upload Web Core Artifact
         uses: actions/upload-artifact@v4
