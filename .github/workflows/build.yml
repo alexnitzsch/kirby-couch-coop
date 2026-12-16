@@ -37,8 +37,10 @@ jobs:
           cmake --build build-web --target mgba_libretro --parallel 4
 
       - name: Link with EmulatorJS RetroArch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git clone --depth 1 --branch next https://github.com retroarch-web
+          gh repo clone EmulatorJS/RetroArch retroarch-web -- --depth 1 --branch next
           CORE_FILE=$(find build-web -name "*kirby_coop*" | head -n 1)
           cp "$CORE_FILE" retroarch-web/libretro_emscripten.a
           cd retroarch-web
@@ -78,16 +80,17 @@ jobs:
                 if (!file) return;
                 document.getElementById('upload-box').style.display = 'none';
                 document.getElementById('game').style.display = 'block';
+                const cdnBase = ['https:/', 'cdn.emulatorjs.org', 'stable', 'data', ''].join('/');
                 window.EJS_player = '#game';
                 window.EJS_core = 'kirby_coop';
                 window.EJS_gameUrl = URL.createObjectURL(file);
-                window.EJS_pathtodata = 'https://emulatorjs.org';
+                window.EJS_pathtodata = cdnBase;
                 window.EJS_paths = {
                   'kirby_coop-wasm.data': './cores/kirby_coop-wasm.data'
                 };
                 window.EJS_startOnLoaded = true;
                 const script = document.createElement('script');
-                script.src = 'https://emulatorjs.org';
+                script.src = cdnBase + 'loader.js';
                 document.body.appendChild(script);
               });
             </script>
