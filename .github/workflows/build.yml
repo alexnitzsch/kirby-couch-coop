@@ -25,9 +25,9 @@ jobs:
         with:
           version: 3.1.50
 
-      - name: Patch CMakeLists for Static Web Library
+      - name: Patch CMakeLists for Single-Thread Web Library
         run: |
-          sed -i 's/add_subdirectory(mgba)/set(BUILD_STATIC ON CACHE BOOL "" FORCE)\nadd_subdirectory(mgba)/g' CMakeLists.txt
+          sed -i 's/add_subdirectory(mgba)/set(BUILD_STATIC ON CACHE BOOL "" FORCE)\nset(USE_PTHREADS OFF CACHE BOOL "" FORCE)\nadd_subdirectory(mgba)/g' CMakeLists.txt
 
       - name: Build kirby_coop static library
         run: |
@@ -44,7 +44,7 @@ jobs:
           CORE_FILE=$(find build-web -name "*kirby_coop*" | head -n 1)
           cp "$CORE_FILE" retroarch-web/libretro_emscripten.a
           cd retroarch-web
-          emmake make -f Makefile.emscripten LIBRETRO=mgba -j4
+          emmake make -f Makefile.emscripten LIBRETRO=mgba HAVE_THREADS=0 -j4
 
       - name: Build Website & Package Core
         run: |
@@ -65,36 +65,38 @@ jobs:
               #upload-box { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; padding: 20px; box-sizing: border-box; }
               input[type="file"] { margin-top: 20px; padding: 12px; background: #ff69b4; color: white; border-radius: 8px; font-size: 16px; max-width: 90%; }
               #game { width: 100vw; height: 100vh; display: none; }
-              #debug-log { position: fixed; bottom: 0; left: 0; width: 100%; background: rgba(0,0,0,0.85); color: #0f0; font-size: 12px; padding: 6px; z-index: 9999; pointer-events: none; word-break: break-all; }
+              #debug-log { position: fixed; bottom: 0; left: 0; width: 100%; background: rgba(0,0,0,0.9); color: #0f0; font-size: 13px; padding: 8px; z-index: 99999; pointer-events: none; word-break: break-all; border-top: 1px solid #333; }
             </style>
           </head>
           <body>
             <div id="upload-box">
-              <h2>🌟 星之卡比 鏡之大迷宮 (雙人頁遊版)</h2>
-              <p>請選擇遊戲 ROM 檔案 (.gba)<br><small>Android 與 iPhone 皆可使用，載入後點下方 Netplay 即可雙人連線</small></p>
+              <h2>🌟 星之卡比 鏡之大迷宮 (雙人單執行緒版)</h2>
+              <p>請選擇遊戲 ROM 檔案 (.gba)</p>
               <input type="file" id="rom-input" accept=".gba,.zip">
             </div>
             <div id="game"></div>
-            <div id="debug-log">狀態：等待選擇 GBA 檔案...</div>
+            <div id="debug-log">狀態：等待選擇 GBA 檔案 (v3)...</div>
 
             <script>
               const logEl = document.getElementById('debug-log');
               function log(msg) { logEl.innerText = '狀態：' + msg; }
-              window.onerror = function(msg, url, line) { log('錯誤: ' + msg + ' (行 ' + line + ')'); };
+              window.onerror = function(msg, url, line) { log('JS錯誤: ' + msg + ' (行 ' + line + ')'); };
+              window.addEventListener('unhandledrejection', function(e) { log('非同步錯誤: ' + e.reason); });
 
               document.getElementById('rom-input').addEventListener('change', function(e) {
                 const file = e.target.files[0];
                 if (!file) return;
-                log('已讀取檔案 ' + file.name + '，正在載入雙人核心...');
+                log('已讀取 ' + file.name + ' (' + Math.round(file.size/1024) + 'KB)，載入引擎中...');
                 document.getElementById('upload-box').style.display = 'none';
                 document.getElementById('game').style.display = 'block';
 
-                const baseUrl = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
-                const coreUrl = baseUrl + 'cores/mgba-wasm.data';
+                const baseUrl = window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, '/');
+                const coreUrl = baseUrl + 'cores/mgba-wasm.data?v=' + Date.now();
                 const cdnBase = ['https:/', 'cdn.emulatorjs.org', 'stable', 'data', ''].join('/');
 
                 window.EJS_player = '#game';
                 window.EJS_core = 'mgba';
+                window.EJS_threads = false;
                 window.EJS_gameName = file.name.replace(/\.[^/.]+$/, "");
                 window.EJS_gameUrl = URL.createObjectURL(file);
                 window.EJS_pathtodata = cdnBase;
@@ -102,12 +104,12 @@ jobs:
                   'mgba-wasm.data': coreUrl
                 };
                 window.EJS_startOnLoaded = true;
-                window.EJS_onGameStart = function() { logEl.style.display = 'none'; };
+                window.EJS_onGameStart = function() { log('遊戲啟動成功！'); setTimeout(() => logEl.style.display = 'none', 2000); };
 
                 const script = document.createElement('script');
                 script.src = cdnBase + 'loader.js';
-                script.onload = () => log('引擎載入成功，正在解壓核心...');
-                script.onerror = () => log('錯誤：無法連線至 EmulatorJS CDN');
+                script.onload = () => log('EmulatorJS 載入完成，正在初始化核心...');
+                script.onerror = () => log('錯誤：無法連線至 CDN');
                 document.body.appendChild(script);
               });
             </script>
